@@ -4,10 +4,276 @@ A Python library for algorithmic trading using OpenAlgo's REST APIs and WebSocke
 
 - Python Library Docs: https://docs.openalgo.in/trading-platform/python
 - Technical Indicators (100+): https://docs.openalgo.in/trading-platform/python/indicators
+- Backtesting: https://docs.openalgo.in/trading-platform/python/backtesting
 - WebSocket & Verbose Control: https://docs.openalgo.in/trading-platform/python/websockets-verbose-control
 - API Reference: https://docs.openalgo.in/api-documentation/v1
 - General Documentation: https://docs.openalgo.in
 - Source: https://github.com/marketcalls/openalgo-python-library
+
+## What's New in 2.4.1
+
+Charges closer to what most brokers bill, MCX options and NSE currency derivatives costed,
+cost helpers that count in lots, three new REST calls, and clearer live results after a
+restart.
+
+- **"standard" brokerage by default.** Delivery orders pay 2.5 percent of the order value or
+  Rs 20, whichever is lower; intraday orders 0.1 percent or Rs 20; futures 0.03 percent or
+  Rs 20; options Rs 20 per executed order. Backtests with delivery trades, and with intraday
+  orders below about Rs 66,667, now pay more brokerage plus the GST on it. Trades do not
+  change, and futures and options results are unchanged. Pass `costs="zerodha"` for the
+  figures of 2.4.0.
+- **MCX options and NSE currency derivatives are costed.** MCX options on non-agri
+  commodities and NSE currency futures and options are priced at their exchange rates, and
+  calculator rounding reproduces the broker's online calculator (one USDINR futures lot
+  bought at 88.3300 and sold at 88.3525: Rs 48.14). NSE currency futures on USDINR, EURINR,
+  GBPINR and JPYINR are in the built-in reference tables, counted in units of the base
+  currency as OpenAlgo counts them (a USDINR lot is 1,000), so a currency futures backtest
+  runs. `bt.live` refuses currency derivatives in this release.
+- **Cost helpers count in lots.** `trade_cost`, `round_trip_cost` and `trade_costs` take
+  `lots=` with `symbol=` and `exchange=`, as a broker's calculator counts commodity and
+  currency trades. The lot size and multiplier come from the reference tables for the trade
+  date.
+- **Three new REST calls.** `client.charges(...)` prices one order's brokerage and
+  statutory charges through OpenAlgo's Charges API before it is placed. `client.discord(...)`
+  and `client.slack(...)` post a message through the webhook saved in OpenAlgo.
+- **Live results after a restart.** A restarted start's portfolio summary and tearsheet say
+  they cover that start only, the daily summary names the contract notes' charges when they
+  differ from the modelled figure, and the start banner's version-changed line names the
+  parameters whose values changed.
+
+## What's New in 2.4.0
+
+Several strategies on one account, in backtests and live, including two strategies on one
+symbol; daily limits; an audit record of every live order; and custom tearsheets. A single
+strategy's backtest gives the same figures as 2.3.0.
+
+- **Several strategies on one account.** `bt.backtest([A, B, C], ...)` runs a list of
+  strategies together on one account and returns a `bt.PortfolioResult`: the account's
+  equity, free cash, margin and daily loss each round, its metrics, `summary()`, a combined
+  `tearsheet()` with a Strategies and a Portfolio section, every strategy's tables in one with
+  a `strategy` column, and each strategy's own `Result` (`pf.strategy(name)`). The account is
+  one shared pool by default (`pool="separate"` for fixed allocations), with
+  `account_capital` and `account_max_daily_loss`. Every per-strategy setting (`capital`,
+  `params`, `max_daily_loss`, `entry_until` and the others) takes one value or a dict by
+  strategy class name.
+- **Several strategies in one live session, two on one symbol.** `bt.live` takes the same
+  list. On a symbol two strategies share, each keeps its own position and its own stop at the
+  broker while OpenAlgo holds one net position: one side at a time (`group_other_side`),
+  MARKET orders only (`shared_resting`), and the reconciler, the restart and the kill switch
+  judge the strategies together against OpenAlgo's net. A closing order the broker refuses on
+  a shared symbol holds the position and alerts you to close by hand. Fill lines name the
+  strategy, and `SessionResult.portfolio` gives the session's account view.
+- **Daily limits.** `max_trades_per_day`, `daily_profit_target` and `max_order_value` per
+  strategy, and `account_max_trades_per_day` and `account_daily_profit_target` for the
+  account, in `bt.backtest` and `bt.live`. Each is off unless set. Live sessions send at most
+  `max_orders_per_second=8` order calls a second, leaving room for your own orders.
+- **An audit record of every live order.** Every order carries its strategy's version id (a
+  hash of its code and parameters) and each start records the run's manifest. Preflight checks
+  each contract's expiry in OpenAlgo's master contract and the market holidays against the
+  package's own tables. `SessionResult.fill_comparison` sets each live fill against the price a
+  backtest of the same bars gives, and a decisions file records what each strategy saw and
+  submitted on every bar.
+- **Custom tearsheets.** `result.tearsheet(layout=report.Layout(...))` hides or shows the
+  built-in sections, adds sections of your own (charts, tables, tiles, text, and checked HTML
+  or SVG) and sets the page's colours (`report.Theme`). The built-in tearsheet stays the
+  default and is unchanged.
+- **MCX silver mini and silver micro** can be backtested and traded live.
+
+Changes in live sessions:
+
+- The strategy decides on the bars built from ticks; a broker candle read after a decision no
+  longer replaces the tick bar, so a crossing is seen by exactly one decision.
+- A resting reversal (`reverse=True` on a LIMIT, SL or SL-M order), and a resting order
+  against a position its stop already closes, are refused before they reach the broker
+  (`venue`): at the broker both could fill. Use `target=` on the entry, or MARKET orders.
+- Rupee figures in the start banner, preflight checks and alerts use Indian digit grouping
+  (Rs 2,00,000.00), as the reports do.
+- A trade closed by the account's daily loss limit records the exit reason
+  `account_loss_limit` (it was `manual`).
+- Upgrade between sessions, not during one: a restart cannot resume a state that 2.3.0 saved
+  earlier the same day. A 2.3.0 journal is upgraded in place.
+
+The full list is in [CHANGELOG.md](CHANGELOG.md); the docs are at docs.openalgo.in (Backtesting:
+Several Strategies on One Account and Custom Tearsheets; Live Trading: lessons 12 and 13).
+
+## What's New in 2.3.0
+
+Live trading, overfitting checks and walk-forward. Three fixes change some backtest
+results (listed at the end).
+
+- **Live trading with `bt.live`.** The same strategy class that backtests trades today
+  through your OpenAlgo server, in the mode set by OpenAlgo's analyzer switch (sandbox
+  or live: no argument chooses it). Bars are built from the live feed and decided at
+  each close; the stop-loss rests at your broker as a real order (SL-M, or a stop-limit
+  for NFO and BFO options), targets and trailing stops are watched on every tick, and a
+  daily loss limit and kill switch protect the account. Every order is written to a
+  journal before it is sent, positions are checked against OpenAlgo's books every 30
+  seconds, and a restart the same day resumes positions and their stops. Ctrl+C is a
+  safe stop (`on_stop="flatten"` or `"keep"`). `bt.live` returns a `SessionResult` with
+  each strategy's `Result`, the day's summary across restarts (including slippage
+  against the backtest) and the session's tables. This version trades intraday (MIS)
+  on stocks, futures (NSE, BSE, MCX) and bought options, one symbol per strategy, and
+  needs OpenAlgo 2.0.2.6 or later. `bt.record` records the feed's ticks and
+  `bt.read_ticks` reads them back.
+- **Robustness and overfitting checks.** `bt.robustness(...)` and `result.robustness()`
+  run seventeen checks (random out of sample, walk-forward, Monte Carlo trade resampling,
+  permutation, noise, versus random entries, other markets, synthetic stress, shifted
+  bars, delayed orders, liquidity, parameter neighbourhood and more), each with its
+  rule, verdict and charts in an HTML report. Every backtest also runs four quick checks
+  of its trades: `result.summary()` shows an "Overfitting" line and the tearsheet an
+  "Overfitting checks" section. A failed check says the edge did not hold up under it;
+  it never claims proof of overfitting.
+- **`bt.walk_forward`** and the optimizer's overfitting figures: `bt.optimize` results
+  give the best setting's neighbourhood (with a warning for a lone spike), the deflated
+  Sharpe ratio and the probability of backtest overfitting, and a heatmap page.
+- **MAE, MFE and trading cost** per trade, in the trade list, the metrics and the
+  tearsheet; new `fill=` models and `delay_entries` / `delay_exits` to test a strategy
+  against worse fills and late orders.
+
+Changes in results:
+
+- MCX contracts whose multiplier is not 1 (GOLDM, GOLD, GOLDTEN, GOLDGUINEA, ZINC, LEAD,
+  ALUMINIUM and their minis) are now charged on their traded value: GOLDM was charged
+  about eight times too much, GOLD and the base metals far too little.
+- `turnover` and the trade list's `return_pct` count the contract multiplier.
+- An MIS option leg's stop is the stop-limit the exchange takes (limit 5 percent beyond
+  the stop), and an option sell stop at one tick keeps a limit of one tick.
+
+Every other backtest gives the same figures as 2.2.1. The full list is in
+[CHANGELOG.md](CHANGELOG.md); the docs are at docs.openalgo.in (Backtesting, Robustness
+and Overfitting, Live Trading).
+
+## What's New in 2.2.1
+
+Two backtesting fixes:
+
+- **A server that cannot answer stops the run.** When OpenAlgo cannot serve the history
+  before `start` that the indicators need (for example, the broker login has expired)
+  and cannot answer for the symbol's most recent sessions either, the backtest stops
+  with a `ServerError` that says to log in to the broker. Before, a run whose bars came
+  from the local cache went on without its history and could end with 0 trades.
+- **Trades add up to the account.** A trade's charges now include its share of the
+  contract-note rounding (STT and stamp duty are rounded to the rupee on each day's
+  note), so the trades' charges and net P&L add up to the account's charges and net
+  profit, to the paisa. Net profit, the equity curve and the returns are unchanged (but
+  for a paisa where a CNC sale and a buy of one share fall on one day); trade figures
+  move by up to about Rs 1.50 per trade.
+
+## What's New in 2.2.0
+
+Backtesting made simpler for beginners. Two changes move results, so a run on 2.2.0 can
+differ slightly from the same run on 2.1.1:
+
+- **Indicators warm up automatically** (changes results). A backtest loads enough
+  history before `start` for the strategy's indicators to be ready, and trading begins
+  on `start`. Strategies no longer need their own warm-up line such as
+  `if len(self.close) < self.slow: return`. When the data has no history before
+  `start`, the strategy waits inside the run and a warning says for how long.
+- **Whole shares by default** (changes results). Orders with no quantity, the sizers,
+  `target()` and `rebalance` trade whole shares and whole lots. Part shares need
+  `quantity_mode="fractional"`.
+- **`result.summary()`** prints net profit, return, maximum drawdown, trades and win
+  rate (and the benchmark's return), and says "no closed trades" instead of "nan%".
+- **Rejected and skipped orders are told on screen** with one `OrdersNotPlacedWarning`
+  per run: how many, and the most common reason (a share dearer than the capital in
+  whole shares, a delivery short, margin, ...). `result.warnings` has a line per reason
+  with what to do.
+- **A dashboard tearsheet.** `result.tearsheet("report.html")` writes one offline HTML
+  dashboard (light and dark) with sections for performance, risk, monthly returns,
+  distribution, every metric and a sortable trade list. `result.trade_list()` gives the
+  closed trades as a clean pandas table.
+- **Daily bars from `client.history`** can be passed as `data=` without `tz=`.
+
+The full list is in [CHANGELOG.md](CHANGELOG.md).
+
+## What's New in 2.1.1
+
+Backtesting fixes and additions, found while writing the beginner tutorial on real
+OpenAlgo data:
+
+- **Charges from 1 July 2020.** Backtests are charged at the rates of each trade date
+  (STT, exchange charges, SEBI fee, stamp duty, GST), each rate with its source; rates
+  not yet confirmed by a primary source are marked unverified and a run that uses them
+  warns (CHANGELOG lists them). Before, a run that started before October 2024 stopped
+  with a charges error.
+- **Portfolio rebalancing (preview).** `self.rebalance({"RELIANCE": 25, "HDFCBANK": 25, ...})`
+  sells before it buys, and sells to flat any symbol of the strategy that the weights
+  leave out; delivery cash is counted at cost; same-day sale proceeds follow the
+  brokers' dated rules; `result.final_positions` shows each holding's weight.
+- **Easier for beginners.** Every rejected order is reported with what to do,
+  `result.to_csv("results")` and `result.to_excel("backtest.xlsx")` (with openpyxl
+  installed) export the tables, result times are in IST,
+  expired futures contracts are named as such, and error messages say what to pass.
+- **MCX charges.** CTT follows the exempt list of the CTT Rules (crude palm oil, mentha
+  oil and rubber pay it), and every MCX futures contract pays the exchange charge MCX
+  set from 1 October 2024.
+
+The full list is in [CHANGELOG.md](CHANGELOG.md). Backtesting guide:
+https://docs.openalgo.in/trading-platform/python/backtesting
+
+## What's New in 2.1.0
+
+**A backtesting engine for Indian markets (preview).** `openalgo.backtest` runs a
+strategy through an event-driven kernel written in Rust, with Indian market rules
+applied without being asked for: exchange charges and taxes, slippage, lot size, tick
+size, freeze quantity, session times and MIS square-off.
+
+```python
+import openalgo.backtest as bt
+from openalgo import api, ta
+
+client = api(api_key="your_api_key", host="http://127.0.0.1:5000")
+
+
+class EmaCross(bt.Strategy):
+    symbol, exchange, interval = "SBIN", "NSE", "D"
+
+    def init(self):
+        self.fast = self.I(ta.ema, self.close, 5)
+        self.slow = self.I(ta.ema, self.close, 20)
+
+    def on_bar(self, bar):
+        if self.position.is_flat and self.fast.crossed_above(self.slow):
+            self.buy()
+        elif self.position.is_long and self.fast.crossed_below(self.slow):
+            self.exit()
+
+
+result = bt.backtest(EmaCross, client, start="2025-01-01", end="2025-12-31", capital=100_000)
+print(result)
+print(result.metrics["net_profit"], result.metrics["max_drawdown"])
+```
+
+- **Strategies** as a class with `on_bar`, as entry and exit conditions, or as arrays;
+  `bt.optimize` runs parameter sweeps in parallel.
+- **Orders and risk:** market, limit and stop orders, GTT (SINGLE and OCO) for
+  positional trades, stops, targets and trailing stops per leg, daily loss limit,
+  drawdown halt, cooldown, time exit, scale-in limits, `target()` positions and
+  position sizing (fixed, percent, risk-based, ATR, your own function).
+- **Futures** with automatic roll before expiry, a back-adjusted signal series,
+  daily mark to market, and margin of 5x by default (set your own with `margin=`).
+- **Data** from OpenAlgo (broker history or Historify) or your own DataFrames and
+  files, with no server at all; splits and bonuses in unadjusted data are detected.
+- **Reports built in:** about 100 performance metrics, rolling statistics, drawdown
+  tables, benchmark comparison, Monte Carlo and an HTML tearsheet, with no plotting
+  package.
+- **Fast:** about 575,000 `on_bar` calls a second, and 1M one-minute bars of an
+  array strategy with charges, slippage and every metric in about 1.1 seconds on a
+  desktop core.
+
+`bt.live` is not part of this release. The interface may change in later releases;
+see the [backtesting docs](https://docs.openalgo.in/trading-platform/python/backtesting).
+
+**WebSocket feed:** connection hooks (`on_connect`, `on_disconnect`, `on_reconnect`,
+`on_error`), callback errors reported instead of dropped, subscriptions made while
+disconnected replayed on reconnect, `wss://` for an `https` host, and quote ticks that
+carry average price, last quantity, last trade time, buy and sell totals and open
+interest.
+
+**Indicators:** fixes that change some results (VWAP anchors, the RVI class, NaN
+handling in DEMA, TEMA and others); see "Changes in SDK 2.1.0" on the
+[indicators page](https://docs.openalgo.in/trading-platform/python/indicators).
+The full list is in [CHANGELOG.md](CHANGELOG.md).
 
 ## What's New in 2.0.5
 
@@ -72,14 +338,12 @@ Version 2.0.0 replaces the old Numba/JIT indicator engine with a **Rust core** (
   removed; `pip install openalgo` is all you need.
 - **Python 3.12, 3.13 and 3.14** are all supported (abi3 wheels). Numba previously
   blocked newer Python/NumPy versions.
-- **New TA-Lib-compatible indicators:** `mom`, `rocp`, `rocr`, `rocr100`, `apo`,
+- **New single-formula indicators:** `mom`, `rocp`, `rocr`, `rocr100`, `apo`,
   `midpoint`, `midprice`, `avgprice`, `medprice`, `typprice`, `wclprice`, `plus_dm`,
   `minus_dm`, `dx`, `adxr`, `stochf`, `linregangle`, `linregintercept`.
-- **Performance:** every indicator is O(n). Benchmarked head-to-head with TA-Lib on
-  924k bars, the regression/statistics family (`linreg`, `tsf`, `stddev`, `cci`,
-  `macd`, ...) runs faster than TA-Lib; the rest are on par. See the
-  [performance comparison](https://github.com/marketcalls/openalgo-python-library/blob/master/benchmark/TALIB_PERF_COMPARE.md)
-  and [TA-Lib compatibility notes](https://github.com/marketcalls/openalgo-python-library/blob/master/docs/TALIB_COMPATIBILITY.md).
+- **Performance:** every indicator is O(n). See the
+  [benchmark on 924k bars](https://github.com/marketcalls/openalgo-python-library/blob/master/benchmark/FULL_BENCHMARK.md)
+  and the [indicator conventions](https://github.com/marketcalls/openalgo-python-library/blob/master/docs/INDICATOR_CONVENTIONS.md).
 - **Backward compatible:** the `from openalgo import ta` API is unchanged - existing
   code keeps working without modification.
 
@@ -154,10 +418,9 @@ atr   = ta.atr(high, low, close, period=14)
 upper, middle, lower = ta.bbands(close, period=20, std=2.0)
 ```
 
-Many indicators are value-compatible with TA-Lib; where OpenAlgo intentionally follows
-TradingView/Pine conventions instead (EMA/ATR/ADX seeding, etc.), the differences are
-documented in the
-[TA-Lib compatibility notes](https://github.com/marketcalls/openalgo-python-library/blob/master/docs/TALIB_COMPATIBILITY.md).
+Where an indicator has more than one published form (EMA/ATR/ADX seeding, etc.), the
+seed, smoothing and window each function uses are documented in the
+[indicator conventions](https://github.com/marketcalls/openalgo-python-library/blob/master/docs/INDICATOR_CONVENTIONS.md).
 
 Full indicator catalog and parameter reference: https://docs.openalgo.in/trading-platform/python/indicators
 
@@ -1414,6 +1677,58 @@ Telegram Alert Response:
 }
 ```
 
+### Discord Alert Example
+
+Posts to the Discord channel webhook saved on OpenAlgo's `/discord` page, while
+Discord is switched on at `/alerts`. At most 2000 characters; mentions are shown
+as text. The message is queued by default; `wait_for_delivery=True` posts it
+first and reports whether Discord accepted it. 30 requests per minute.
+
+```python
+response = client.discord("**NIFTY** crossed 26000!")
+print(response)
+```
+
+Discord Alert Response:
+
+```json
+{
+  "status": "success",
+  "message": "Notification queued."
+}
+```
+
+A refusal comes back with the server's message and the HTTP status in `code`:
+
+```json
+{
+  "status": "error",
+  "message": "Discord alerts are turned off. Turn them on from the Alerts page in OpenAlgo.",
+  "code": 409
+}
+```
+
+### Slack Alert Example
+
+Posts to the Slack incoming webhook saved on OpenAlgo's `/slack` page, while
+Slack is switched on at `/alerts`. At most 4000 characters; the server escapes
+`&`, `<` and `>`, so send the message as written. Queued by default, or posted
+first with `wait_for_delivery=True`. 30 requests per minute.
+
+```python
+response = client.slack("*NIFTY* crossed 26000!", wait_for_delivery=True)
+print(response)
+```
+
+Slack Alert Response:
+
+```json
+{
+  "status": "success",
+  "message": "Message sent to Slack."
+}
+```
+
 ### Funds Example
 
 ```python
@@ -1468,6 +1783,59 @@ Margin Response:
     "total_margin_required": 91555.7625,
     "span_margin": 0.0,
     "exposure_margin": 91555.7625
+  }
+}
+```
+
+### Charges Example
+
+Brokerage and statutory charges for one order, before it is placed. Quantity is
+in units (one NIFTY lot of 65 is 65) and price is per unit: the premium for an
+option, the last traded price for a MARKET order. The figures are OpenAlgo's
+estimate under the brokerage plan saved on its `/sandbox/commissions` page;
+DP charges and STT on an exercised option are not included.
+
+```python
+response = client.charges(
+    symbol="RELIANCE",
+    exchange="NSE",
+    action="BUY",
+    product="CNC",
+    quantity=50,
+    price=1350
+)
+print(response)
+```
+
+Charges Response:
+
+```json
+{
+  "status": "success",
+  "data": {
+    "symbol": "RELIANCE",
+    "exchange": "NSE",
+    "product": "CNC",
+    "action": "BUY",
+    "quantity": 50,
+    "price": 1350.0,
+    "segment": "Equity Delivery",
+    "trade_value": 67500.0,
+    "charges": {
+      "total": 104.13,
+      "brokerage": 20.0,
+      "taxes": {
+        "gst": 3.99,
+        "stt": 68.0,
+        "stamp_duty": 10.0
+      },
+      "other_charges": {
+        "transaction": 2.0,
+        "clearing": 0.0,
+        "ipft": 0.07,
+        "sebi_turnover": 0.07
+      }
+    }
   }
 }
 ```
@@ -1739,13 +2107,13 @@ Analyzer Toggle Response:
 ## Strategy Module
 
 OpenAlgo's `/strategy` module runs multi-leg options strategies with end-to-end risk
-management, plus a signal-driven mode for TradingView alerts. Two surfaces reach it,
+management, plus a signal-driven mode for charting-platform alerts. Two surfaces reach it,
 and they take different credentials:
 
 | Surface | Credential | Use for |
 |---------|-----------|---------|
 | `api(api_key=...)` | Your OpenAlgo API key | Lifecycle and reads: list, status, start, stop, close_all, close_leg, runs, orders, events |
-| `Strategy(...)` | The strategy's `oaws_` webhook token | The public webhook at `/strategy/webhook/<token>`, which is what TradingView posts to |
+| `Strategy(...)` | The strategy's `oaws_` webhook token | The public webhook at `/strategy/webhook/<token>`, which is what alert senders post to |
 
 Building a strategy stays in the browser wizard at `/strategy`. The API-key surface is
 lifecycle plus reads only: nothing on it can create a strategy, edit its
@@ -2096,7 +2464,7 @@ Events an operator should not ignore:
 
 ### Strategy Webhook Example
 
-The public webhook is what TradingView and other alert senders post to. It is not
+The public webhook is what charting-platform alerts and other senders post to. It is not
 under `/api/v1` and takes no API key: the `oaws_` token in the URL is the whole
 credential. It is shown exactly once, in the browser, when the strategy is created or
 its token is rotated - no endpoint returns it. Treat it as a password.
