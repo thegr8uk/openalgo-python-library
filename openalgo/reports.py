@@ -193,7 +193,7 @@ class ReportsAPI:
         - local_id (str): Internal trade identifier (e.g. 'ORD-3169543')
         - exchange_order_id (str): Broker exchange order ID (e.g. '1400000136777523')
         - strategy (str): Strategy identifier (e.g. 'STR0001')
-        - deployment (str, optional): Deployment hostname or tag (e.g. 'kotak.kxopenalgo.online')
+        - deployment (str, optional): Deployment hostname or tag (e.g. 'kotak.kxoa.online')
         - counter (int, optional): Strategy run counter sequence number (e.g. 1, 2)
         - broker (str, optional): Broker name (e.g. 'KOTAK')
         - deployment_type (str, optional): LIVE / PAPER / BACKTEST. Defaults to 'LIVE'.
